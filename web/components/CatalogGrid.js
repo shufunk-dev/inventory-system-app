@@ -892,12 +892,19 @@ export default function CatalogGrid({ items }) {
                   )}
                 </button>
 
-                {/* Sale Badge Overlay */}
-                {item.hasSale && (
-                  <div className="absolute top-4 left-4 z-10 bg-amber-500 text-gray-950 font-black text-[10px] px-2 py-0.5 rounded-lg shadow-md uppercase tracking-tight flex items-center gap-1">
-                    <span>{item.savingsPercent ? `${item.savingsPercent}% OFF` : 'SALE'}</span>
-                  </div>
-                )}
+                {/* Sale / Sold Badge Overlays */}
+                <div className="absolute top-4 left-4 z-10 flex flex-col gap-1">
+                  {item.isSold === 1 && (
+                    <div className="bg-rose-600 text-white font-black text-[10px] px-2 py-0.5 rounded-lg shadow-md uppercase tracking-wider">
+                      SOLD
+                    </div>
+                  )}
+                  {item.hasSale && (
+                    <div className="bg-amber-500 text-gray-950 font-black text-[10px] px-2 py-0.5 rounded-lg shadow-md uppercase tracking-tight flex items-center gap-1">
+                      <span>{item.savingsPercent ? `${item.savingsPercent}% OFF` : 'SALE'}</span>
+                    </div>
+                  )}
+                </div>
 
                 <div className="aspect-square rounded-xl overflow-hidden bg-gray-800 mb-3 relative">
                   {item.imagePath ? (

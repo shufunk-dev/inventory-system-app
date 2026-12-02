@@ -42,6 +42,8 @@ function initializeStoreSchema(dbConn) {
       createdAt INTEGER,
       retailPrice REAL,
       purchasePrice REAL,
+      isSold INTEGER DEFAULT 0,
+      soldAt INTEGER,
       FOREIGN KEY (categoryId) REFERENCES categories (id)
     );
 
@@ -178,6 +180,8 @@ function initializeStoreSchema(dbConn) {
   try { dbConn.exec("ALTER TABLE items ADD COLUMN gradedCertNumber TEXT"); } catch(e) {}
   try { dbConn.exec("ALTER TABLE items ADD COLUMN gradedAgency TEXT"); } catch(e) {}
   try { dbConn.exec("ALTER TABLE items ADD COLUMN retailPrice REAL"); } catch(e) {}
+  try { dbConn.exec("ALTER TABLE items ADD COLUMN isSold INTEGER DEFAULT 0"); } catch(e) {}
+  try { dbConn.exec("ALTER TABLE items ADD COLUMN soldAt INTEGER"); } catch(e) {}
   try { dbConn.exec("ALTER TABLE items ADD COLUMN imagePathBack TEXT"); } catch(e) {}
   try { dbConn.exec("ALTER TABLE items ADD COLUMN purchasePrice REAL"); } catch(e) {}
   try { dbConn.exec("ALTER TABLE items ADD COLUMN musicArtist TEXT"); } catch(e) {}

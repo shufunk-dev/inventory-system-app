@@ -20,7 +20,7 @@ export const metadata = {
 };
 
 import Link from 'next/link';
-import { Home, Settings, LogOut, ShieldAlert, BookOpen, Wine, ClipboardList, Printer, TrendingUp, Layers, Percent } from 'lucide-react';
+import { Home, Settings, LogOut, ShieldAlert, BookOpen, Wine, ClipboardList, Printer, TrendingUp, Layers, Percent, ScanBarcode } from 'lucide-react';
 import { getUser } from '@/lib/auth';
 import { getGlobalDb } from '@/lib/db';
 import StoreSelector from '@/components/StoreSelector';
@@ -134,6 +134,11 @@ export default async function RootLayout({ children }) {
                   <Link href="/promotions" className="flex items-center gap-2 text-sm font-medium text-gray-400 hover:text-amber-400 transition-colors">
                     <Percent className="w-4 h-4 text-amber-400" />
                     <span className="hidden sm:inline">Sales</span>
+                  </Link>
+
+                  <Link href="/reconcile" className="flex items-center gap-2 text-sm font-medium text-gray-400 hover:text-cyan-400 transition-colors">
+                    <ScanBarcode className="w-4 h-4 text-cyan-400" />
+                    <span className="hidden sm:inline">End of Day</span>
                   </Link>
 
                   <Link href="/changelog" className="flex items-center gap-2 text-sm font-medium text-gray-400 hover:text-blue-400 transition-colors">
