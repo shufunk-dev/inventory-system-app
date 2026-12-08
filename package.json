@@ -4,11 +4,11 @@
   "private": true,
   "author": "Shufelt Designs llc",
   "scripts": {
-    "dev": "next dev",
-    "build": "npx @tailwindcss/cli -i ./app/tailwind.css -o ./app/globals.css && next build && node scripts/clean-cache.js",
-    "start": "next start",
-    "lint": "eslint",
-    "seed:demo": "node scripts/seed-demo.js"
+    "dev": "cd web && next dev",
+    "build": "cd web && npx @tailwindcss/cli -i ./app/tailwind.css -o ./app/globals.css && next build && node scripts/clean-cache.js",
+    "start": "cd web && next start",
+    "lint": "cd web && eslint",
+    "seed:demo": "cd web && node scripts/seed-demo.js"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.0.0",
