@@ -123,6 +123,9 @@ export default function BackupRestoreSection() {
           if (fileInputRef.current) fileInputRef.current.value = '';
           fetchStats();
           router.refresh();
+          setTimeout(() => {
+            window.location.reload();
+          }, 1200);
         } else {
           setError(data.error || 'Failed to restore backup archive.');
         }

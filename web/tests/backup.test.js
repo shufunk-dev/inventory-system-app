@@ -91,10 +91,14 @@ test('Full System Backup & Restore - Local Snapshot, Streaming ZIP, and Migratio
       () => restoreFromBackupZip(Buffer.from('NOT_A_ZIP'), { dataPath: destDir })
     );
 
-    // 7. Settings-only backup & restore (excludes item photos, preserves API keys/stores/logo)
+    // 7. Settings-only backup & restore (excludes item photos, preserves API keys from DB & env, stores, logo)
     const settingsOnlyDest = await fsp.mkdtemp(path.join(os.tmpdir(), 'inv-settings-dest-'));
+    const prevGoogleBooks = process.env.GOOGLE_BOOKS_API_KEY;
+    const prevSerpApi = process.env.SERPAPI_KEY;
     try {
       process.env.USER_DATA_PATH = srcDir;
+      process.env.GOOGLE_BOOKS_API_KEY = 'ENV-BOOKS-KEY-999';
+      process.env.SERPAPI_KEY = 'ENV-SERP-KEY-777';
       closeLocalConnections();
       const srcMaster = new Database(path.join(srcDir, 'inventory.db'));
       srcMaster.exec(`
@@ -129,12 +133,19 @@ test('Full System Backup & Restore - Local Snapshot, Streaming ZIP, and Migratio
 
       const verifyMaster = new Database(path.join(settingsOnlyDest, 'inventory.db'));
       assert.equal(verifyMaster.prepare("SELECT value FROM system_settings WHERE key = 'google_vision_key'").get().value, 'SECRET-VISION-123');
+      const restoredApiKeys = JSON.parse(verifyMaster.prepare("SELECT value FROM system_settings WHERE key = 'api_keys'").get().value);
+      assert.equal(restoredApiKeys.googleBooksKey, 'ENV-BOOKS-KEY-999');
+      assert.equal(restoredApiKeys.serpApiKey, 'ENV-SERP-KEY-777');
       assert.equal(verifyMaster.prepare("SELECT email FROM users WHERE id = 'new-admin'").get().email, 'cloud@shop.com');
       verifyMaster.close();
 
       assert.equal(fs.existsSync(path.join(settingsOnlyDest, 'uploads', 'store_logo_1.png')), true);
       assert.equal(fs.existsSync(path.join(settingsOnlyDest, 'uploads', 'dune.jpg')), false);
     } finally {
+      if (prevGoogleBooks === undefined) delete process.env.GOOGLE_BOOKS_API_KEY;
+      else process.env.GOOGLE_BOOKS_API_KEY = prevGoogleBooks;
+      if (prevSerpApi === undefined) delete process.env.SERPAPI_KEY;
+      else process.env.SERPAPI_KEY = prevSerpApi;
       closeLocalConnections();
       await fsp.rm(settingsOnlyDest, { recursive: true, force: true }).catch(() => {});
     }

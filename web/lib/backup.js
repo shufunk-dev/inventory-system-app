@@ -232,6 +232,66 @@ export async function createSettingsBackupZipStream({
       .filter(r => !TRANSIENT_SETTING_KEYS.has(r.key));
   } catch (e) {}
 
+  // Ensure API keys and SMTP settings defined in process.env (.env.local) are also captured
+  const settingsMap = new Map(systemSettings.map(r => [r.key, r.value]));
+  let parsedApiKeys = {};
+  try {
+    if (settingsMap.has('api_keys')) {
+      parsedApiKeys = JSON.parse(settingsMap.get('api_keys')) || {};
+    }
+  } catch (e) {}
+
+  const envApiFallbacks = {
+    googleVisionKey: process.env.GOOGLE_VISION_API_KEY,
+    googleBooksKey: process.env.GOOGLE_BOOKS_API_KEY,
+    serpApiKey: process.env.SERPAPI_KEY || process.env.SERP_API_KEY,
+    priceChartingKey: process.env.PRICECHARTING_API_KEY,
+    searxngUrl: process.env.SEARXNG_URL,
+    discogsApiKey: process.env.DISCOGS_API_KEY,
+    ebayClientId: process.env.EBAY_CLIENT_ID,
+    ebayClientSecret: process.env.EBAY_CLIENT_SECRET,
+    ebayMarketplaceId: process.env.EBAY_MARKETPLACE_ID,
+    ebayVerificationToken: process.env.EBAY_VERIFICATION_TOKEN,
+    discordWebhookUrl: process.env.DISCORD_WEBHOOK_URL
+  };
+
+  let apiKeysChanged = false;
+  for (const [field, envVal] of Object.entries(envApiFallbacks)) {
+    if (!parsedApiKeys[field] && envVal) {
+      parsedApiKeys[field] = envVal;
+      apiKeysChanged = true;
+    }
+  }
+  if (apiKeysChanged || settingsMap.has('api_keys')) {
+    settingsMap.set('api_keys', JSON.stringify(parsedApiKeys));
+  }
+
+  let parsedSmtp = {};
+  try {
+    if (settingsMap.has('smtp_config')) {
+      parsedSmtp = JSON.parse(settingsMap.get('smtp_config')) || {};
+    }
+  } catch (e) {}
+  const envSmtpFallbacks = {
+    host: process.env.SMTP_HOST,
+    port: process.env.SMTP_PORT,
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS,
+    from: process.env.SMTP_FROM
+  };
+  let smtpChanged = false;
+  for (const [field, envVal] of Object.entries(envSmtpFallbacks)) {
+    if (!parsedSmtp[field] && envVal) {
+      parsedSmtp[field] = envVal;
+      smtpChanged = true;
+    }
+  }
+  if (smtpChanged || settingsMap.has('smtp_config')) {
+    settingsMap.set('smtp_config', JSON.stringify(parsedSmtp));
+  }
+
+  systemSettings = Array.from(settingsMap.entries()).map(([key, value]) => ({ key, value }));
+
   let categories = [];
   try {
     categories = primaryDb.prepare('SELECT id, name, parentId, userId, createdAt FROM categories').all();
