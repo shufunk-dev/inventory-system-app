@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Upload, Loader2, X, Plus } from 'lucide-react';
 import { buildCategoryTree } from '@/lib/categories';
+import { CHUNK_THRESHOLD_BYTES, uploadFileInChunks } from '@/lib/chunkedUpload';
 
 export default function UploadForm() {
   const [selectedFiles, setSelectedFiles] = useState([]);
@@ -115,19 +116,36 @@ export default function UploadForm() {
         finalCategoryId = '';
       }
 
-      // 2. Upload the file
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('itemType', config.itemType || 'standard');
-      if (finalCategoryId) {
-        formData.append('categoryId', finalCategoryId);
-      }
-
+      // 2. Upload the file (automatically use 5 MB chunked upload for large ZIPs)
       try {
-        const res = await fetch('/api/upload', {
-          method: 'POST',
-          body: formData,
-        });
+        let res;
+        if (file.size > CHUNK_THRESHOLD_BYTES) {
+          const chunkUploadId = await uploadFileInChunks(file, (pct) => {
+            setUploadProgress(`Uploading ${file.name} (${i + 1} of ${selectedFiles.length}) — ${pct}%`);
+          });
+          setUploadProgress(`Extracting & importing ${file.name}...`);
+          res = await fetch('/api/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chunkUploadId,
+              itemType: config.itemType || 'standard',
+              categoryId: finalCategoryId || null
+            })
+          });
+        } else {
+          const formData = new FormData();
+          formData.append('file', file);
+          formData.append('itemType', config.itemType || 'standard');
+          if (finalCategoryId) {
+            formData.append('categoryId', finalCategoryId);
+          }
+
+          res = await fetch('/api/upload', {
+            method: 'POST',
+            body: formData,
+          });
+        }
 
         if (res.status === 413) {
           alert(`Error uploading ${file.name}: File is too large for the server/tunnel limit (413 Payload Too Large).`);
@@ -141,7 +159,7 @@ export default function UploadForm() {
           alert(`Error uploading ${file.name}: ${data.error}`);
         }
       } catch (error) {
-        alert(`Upload failed for ${file.name}. The server or tunnel connection timed out or dropped.`);
+        alert(`Upload failed for ${file.name}: ${error.message || 'The server or tunnel connection timed out or dropped.'}`);
       }
     }
 

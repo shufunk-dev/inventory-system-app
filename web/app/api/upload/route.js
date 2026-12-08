@@ -7,6 +7,7 @@ import axios from 'axios';
 import { getDb } from '@/lib/db';
 import { triggerWorker } from '@/lib/worker';
 import { getUser } from '@/lib/auth';
+import { consumeAssembledUpload } from '@/lib/chunkStorage';
 
 export const maxDuration = 300;
 
@@ -17,16 +18,32 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const formData = await request.formData();
-    const file = formData.get('file');
-    const categoryId = formData.get('categoryId') || null;
+    let buffer;
+    let categoryId = null;
+    let requestedItemType = 'standard';
 
-    if (!file) {
-      return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
+    const contentType = request.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const body = await request.json();
+      if (!body.chunkUploadId) {
+        return NextResponse.json({ error: 'chunkUploadId is required.' }, { status: 400 });
+      }
+      categoryId = body.categoryId || null;
+      requestedItemType = body.itemType || 'standard';
+      buffer = await consumeAssembledUpload(body.chunkUploadId);
+    } else {
+      const formData = await request.formData();
+      const file = formData.get('file');
+      categoryId = formData.get('categoryId') || null;
+      requestedItemType = formData.get('itemType') || 'standard';
+
+      if (!file) {
+        return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
+      }
+
+      const arrayBuffer = await file.arrayBuffer();
+      buffer = Buffer.from(arrayBuffer);
     }
-
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
 
     const uploadsDir = path.resolve(process.env.USER_DATA_PATH || process.cwd(), 'uploads');
     await fs.mkdir(uploadsDir, { recursive: true });
@@ -98,7 +115,7 @@ export async function POST(request) {
       const zipFiles = Object.keys(loadedZip.files);
       let importedCount = 0;
 
-      const requestItemType = formData.get('itemType') || 'standard';
+      const requestItemType = requestedItemType;
 
       const insertItem = db.prepare(`
         INSERT INTO items (id, barcode, name, imagePath, imagePathBack, itemType, categoryId, createdAt, syncStatus, lastSyncAttempt, userId)

@@ -12,6 +12,7 @@ import {
   Loader2,
   RefreshCw
 } from 'lucide-react';
+import { CHUNK_THRESHOLD_BYTES, uploadFileInChunks } from '@/lib/chunkedUpload';
 
 function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return '0 B';
@@ -74,7 +75,7 @@ export default function BackupRestoreSection() {
     }
   };
 
-  const handleRestore = () => {
+  const handleRestore = async () => {
     if (!selectedFile || isRestoring) return;
 
     const confirmed = window.confirm(
@@ -87,6 +88,53 @@ export default function BackupRestoreSection() {
     setRestoreStatus('uploading');
     setError('');
     setSuccessMsg('');
+
+    const applySuccess = (data) => {
+      if (data.restoreType === 'settings') {
+        setSuccessMsg(
+          `Settings restored! Applied ${data.restoredSettingsCount || 0} setting(s), ${data.restoredStoresCount || 0} store(s), ${data.restoredCategoriesCount || 0} category(s), and ${data.restoredPhotos || 0} logo file(s).`
+        );
+      } else {
+        setSuccessMsg(
+          `Restore complete! Restored ${data.restoredDatabases?.length || 0} database(s) and ${data.restoredPhotos || 0} photo(s).`
+        );
+      }
+      setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      fetchStats();
+      router.refresh();
+      setTimeout(() => {
+        window.location.reload();
+      }, 1200);
+    };
+
+    if (selectedFile.size > CHUNK_THRESHOLD_BYTES) {
+      try {
+        const chunkUploadId = await uploadFileInChunks(selectedFile, (pct) => {
+          setUploadProgress(pct);
+          if (pct >= 100) setRestoreStatus('processing');
+        });
+        setRestoreStatus('processing');
+        const res = await fetch('/api/admin/backup/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chunkUploadId })
+        });
+        const data = await res.json();
+        setIsRestoring(false);
+        setRestoreStatus('');
+        if (res.ok && data.success) {
+          applySuccess(data);
+        } else {
+          setError(data.error || 'Failed to restore backup archive.');
+        }
+      } catch (err) {
+        setIsRestoring(false);
+        setRestoreStatus('');
+        setError(err.message || 'Network error while uploading backup archive.');
+      }
+      return;
+    }
 
     const formData = new FormData();
     formData.append('file', selectedFile);
@@ -110,22 +158,7 @@ export default function BackupRestoreSection() {
       try {
         const data = JSON.parse(xhr.responseText);
         if (xhr.status >= 200 && xhr.status < 300 && data.success) {
-          if (data.restoreType === 'settings') {
-            setSuccessMsg(
-              `Settings restored! Applied ${data.restoredSettingsCount || 0} setting(s), ${data.restoredStoresCount || 0} store(s), ${data.restoredCategoriesCount || 0} category(s), and ${data.restoredPhotos || 0} logo file(s).`
-            );
-          } else {
-            setSuccessMsg(
-              `Restore complete! Restored ${data.restoredDatabases?.length || 0} database(s) and ${data.restoredPhotos || 0} photo(s).`
-            );
-          }
-          setSelectedFile(null);
-          if (fileInputRef.current) fileInputRef.current.value = '';
-          fetchStats();
-          router.refresh();
-          setTimeout(() => {
-            window.location.reload();
-          }, 1200);
+          applySuccess(data);
         } else {
           setError(data.error || 'Failed to restore backup archive.');
         }
