@@ -270,7 +270,7 @@ export default function SettingsPage() {
           }
           
           if (data.user.isAdmin || data.user.isRoot) {
-            fetch('/api/settings')
+            fetch('/api/settings', { cache: 'no-store' })
               .then(res => res.json())
               .then(settings => {
                 if (settings.apiKeys) setApiKeys(settings.apiKeys);

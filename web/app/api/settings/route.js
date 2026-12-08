@@ -2,6 +2,12 @@ import { getGlobalDb } from '../../../lib/db.js';
 import { getUser } from '../../../lib/auth.js';
 import { createRequire } from 'module';
 
+export const dynamic = 'force-dynamic';
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate'
+};
+
 const require = createRequire(import.meta.url);
 
 let NextResponse;
@@ -118,7 +124,7 @@ export async function GET() {
         } catch (e) {}
       }
     });
-    return NextResponse.json(settings);
+    return NextResponse.json(settings, { headers: NO_STORE_HEADERS });
   }
 
   const db = await getGlobalDb();
@@ -239,7 +245,7 @@ export async function GET() {
     } catch (e) {}
   });
 
-  return NextResponse.json(settings);
+  return NextResponse.json(settings, { headers: NO_STORE_HEADERS });
 }
 
 export async function PUT(request) {
