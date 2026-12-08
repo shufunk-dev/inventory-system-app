@@ -2497,50 +2497,62 @@ export async function fetchItemDetails(item, db, options = {}) {
 }
 
 async function processNextItem(userId = null) {
-  const db = await getDb();
-  
-  // Try to find pending items specifically for the provided user, otherwise get any pending item
-  let item;
-  let isRefresh = false;
+  try {
+    const db = await getDb();
+    
+    // Try to find pending items specifically for the provided user, otherwise get any pending item
+    let item;
+    let isRefresh = false;
 
-  if (userId) {
-    item = db.prepare("SELECT * FROM items WHERE syncStatus = 'pending' AND userId = ? LIMIT 1").get(userId);
-  }
-  
-  if (!item) {
-    item = db.prepare("SELECT * FROM items WHERE syncStatus = 'pending' LIMIT 1").get();
-  }
-
-  // If no normal pending item, check for pending price refresh items
-  if (!item) {
     if (userId) {
-      item = db.prepare("SELECT * FROM items WHERE syncStatus = 'pending_price_refresh' AND userId = ? LIMIT 1").get(userId);
+      item = db.prepare("SELECT * FROM items WHERE syncStatus = 'pending' AND userId = ? LIMIT 1").get(userId);
     }
+    
     if (!item) {
-      item = db.prepare("SELECT * FROM items WHERE syncStatus = 'pending_price_refresh' LIMIT 1").get();
+      item = db.prepare("SELECT * FROM items WHERE syncStatus = 'pending' LIMIT 1").get();
     }
-    if (item) {
-      isRefresh = true;
+
+    // If no normal pending item, check for pending price refresh items
+    if (!item) {
+      if (userId) {
+        item = db.prepare("SELECT * FROM items WHERE syncStatus = 'pending_price_refresh' AND userId = ? LIMIT 1").get(userId);
+      }
+      if (!item) {
+        item = db.prepare("SELECT * FROM items WHERE syncStatus = 'pending_price_refresh' LIMIT 1").get();
+      }
+      if (item) {
+        isRefresh = true;
+      }
     }
-  }
-  
-  if (!item) {
+    
+    if (!item) {
+      isWorking = false;
+      return;
+    }
+
+    const result = await fetchItemDetails(item, db, isRefresh ? { refreshPrices: true } : {});
+
+    if (result.reason === 'rate_limited') {
+      console.log(`[Worker] RATE LIMIT hit on item ${item.id}. Marking item as rate_limited and continuing queue.`);
+      db.prepare("UPDATE items SET syncStatus = 'rate_limited', lastSyncAttempt = ? WHERE id = ?").run(Date.now(), item.id);
+    }
+
+    // Wait 12 seconds for barcode lookups (UPCItemDB limit) or 1.5s for photo scans
+    const delayMs = item.barcode ? 12000 : 1500;
+    const timer = setTimeout(() => {
+      processNextItem();
+    }, delayMs);
+    if (typeof timer.unref === 'function') {
+      timer.unref();
+    }
+  } catch (err) {
+    console.error('[Worker] Unexpected queue loop error, stopping worker cleanly:', err);
     isWorking = false;
-    return;
   }
+}
 
-  const result = await fetchItemDetails(item, db, isRefresh ? { refreshPrices: true } : {});
-
-  if (result.reason === 'rate_limited') {
-    console.log(`[Worker] RATE LIMIT hit on item ${item.id}. Marking item as rate_limited and continuing queue.`);
-    db.prepare("UPDATE items SET syncStatus = 'rate_limited', lastSyncAttempt = ? WHERE id = ?").run(Date.now(), item.id);
-  }
-
-  // Wait 12 seconds for barcode lookups (UPCItemDB limit) or 1.5s for photo scans
-  const delayMs = item.barcode ? 12000 : 1500;
-  setTimeout(() => {
-    processNextItem();
-  }, delayMs);
+export function isWorkerActive() {
+  return isWorking;
 }
 
 export function triggerWorker(userId = null) {
@@ -2551,17 +2563,54 @@ export function triggerWorker(userId = null) {
   }
 }
 
+/**
+ * Checks for any pending or pending_price_refresh items and resumes the background
+ * worker if AUTO_RESUME_WORKER is not explicitly disabled.
+ */
+export async function resumePendingWork() {
+  if (process.env.AUTO_RESUME_WORKER === 'false') {
+    return { resumed: false, reason: 'disabled' };
+  }
+  if (isWorking) {
+    return { resumed: false, reason: 'already_running' };
+  }
+
+  try {
+    const db = await getDb();
+    const row = db.prepare(
+      "SELECT COUNT(*) as count FROM items WHERE syncStatus IN ('pending', 'pending_price_refresh')"
+    ).get();
+    const pendingCount = row ? row.count : 0;
+
+    if (pendingCount > 0) {
+      console.log(`[Worker] Auto-resuming ${pendingCount} pending queue item(s).`);
+      triggerWorker();
+      return { resumed: true, pendingCount };
+    }
+    return { resumed: false, pendingCount: 0 };
+  } catch (err) {
+    // In SaaS mode outside an HTTP tenant context, getDb() throws; skip silently.
+    return { resumed: false, reason: err.message };
+  }
+}
+
 // Global auto-resume timer (runs every 1 hour)
 const autoResumeInterval = setInterval(async () => {
-  const db = await getDb();
-  const twentyFourHoursAgo = Date.now() - (24 * 60 * 60 * 1000);
-  
-  // Find items that were rate limited more than 24 hours ago
-  const info = db.prepare("UPDATE items SET syncStatus = 'pending' WHERE syncStatus = 'rate_limited' AND lastSyncAttempt < ?").run(twentyFourHoursAgo);
-  
-  if (info.changes > 0) {
-    console.log(`[Worker] Auto-resumed ${info.changes} rate-limited items after 24 hours.`);
-    triggerWorker();
+  try {
+    const db = await getDb();
+    const twentyFourHoursAgo = Date.now() - (24 * 60 * 60 * 1000);
+    
+    // Find items that were rate limited more than 24 hours ago
+    const info = db.prepare("UPDATE items SET syncStatus = 'pending' WHERE syncStatus = 'rate_limited' AND lastSyncAttempt < ?").run(twentyFourHoursAgo);
+    
+    if (info.changes > 0) {
+      console.log(`[Worker] Auto-resumed ${info.changes} rate-limited items after 24 hours.`);
+      triggerWorker();
+    } else {
+      await resumePendingWork();
+    }
+  } catch (err) {
+    // Skip silently outside tenant context
   }
 }, 60 * 60 * 1000);
 

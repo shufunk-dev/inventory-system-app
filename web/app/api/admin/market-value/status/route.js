@@ -1,5 +1,6 @@
 import { getDb } from '../../../../../lib/db.js';
 import { getUser } from '../../../../../lib/auth.js';
+import { isWorkerActive, triggerWorker } from '../../../../../lib/worker.js';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
@@ -49,6 +50,16 @@ export async function GET() {
       WHERE name IS NULL OR name = '' OR name = 'Unknown Item' OR name = 'Unknown Item (Needs Review)' OR syncStatus IN ('failed', 'rate_limited')
     `).get();
     counts.unknownCount = unknownRow ? unknownRow.count : 0;
+
+    // Auto-resume worker if pending items exist and AUTO_RESUME_WORKER is not disabled
+    if (
+      process.env.AUTO_RESUME_WORKER !== 'false' &&
+      !isWorkerActive() &&
+      (counts.pending > 0 || counts.pending_price_refresh > 0)
+    ) {
+      triggerWorker();
+    }
+    counts.workerRunning = isWorkerActive();
 
     return NextResponse.json(counts, {
       headers: {
