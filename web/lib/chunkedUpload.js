@@ -1,5 +1,5 @@
-export const CHUNK_THRESHOLD_BYTES = 15 * 1024 * 1024; // 15 MB
-export const CHUNK_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB per request
+export const CHUNK_THRESHOLD_BYTES = 2 * 1024 * 1024; // 2 MB
+export const CHUNK_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB per request
 
 /**
  * Splits a large File into 5 MB chunks and uploads them sequentially to /api/upload/chunk.
