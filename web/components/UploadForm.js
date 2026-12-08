@@ -71,7 +71,6 @@ export default function UploadForm() {
 
     setIsUploading(true);
     let successCount = 0;
-    const maxSizeBytes = isLocal ? 500 * 1024 * 1024 : 95 * 1024 * 1024;
 
     for (let i = 0; i < selectedFiles.length; i++) {
       const file = selectedFiles[i];
@@ -79,17 +78,6 @@ export default function UploadForm() {
       let finalCategoryId = config.categoryId;
 
       setUploadProgress(`Processing ${i + 1} of ${selectedFiles.length}...`);
-
-      // Check file size based on connection type
-      if (file.size > maxSizeBytes) {
-        const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
-        if (!isLocal) {
-          alert(`File "${file.name}" is ${sizeMB} MB.\n\nWhen accessing remotely over Cloudflare/Tunnel, uploads are limited to 95 MB.\n\nTip: Connect locally on your home network to upload files up to 500 MB.`);
-        } else {
-          alert(`File "${file.name}" is ${sizeMB} MB, which exceeds the local 500 MB upload limit.\n\nPlease split this ZIP into smaller files.`);
-        }
-        continue;
-      }
 
       // 1. Create new category if needed for this specific file
       if (config.isCreatingNew && config.newCategoryName.trim()) {
