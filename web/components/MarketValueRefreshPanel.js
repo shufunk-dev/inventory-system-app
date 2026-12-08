@@ -34,7 +34,7 @@ export default function MarketValueRefreshPanel() {
   // Fetch queue status
   const fetchStatus = async () => {
     try {
-      const res = await fetch('/api/admin/market-value/status');
+      const res = await fetch('/api/admin/market-value/status', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setStatus(data);

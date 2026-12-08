@@ -5,6 +5,8 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { NextResponse } = require('next/server');
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   try {
     const admin = await getUser();
@@ -48,7 +50,11 @@ export async function GET() {
     `).get();
     counts.unknownCount = unknownRow ? unknownRow.count : 0;
 
-    return NextResponse.json(counts);
+    return NextResponse.json(counts, {
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate'
+      }
+    });
   } catch (error) {
     console.error('Market value status API error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
