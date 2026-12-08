@@ -5,7 +5,7 @@ import fsp from 'fs/promises';
 import path from 'path';
 import os from 'os';
 import Database from 'better-sqlite3';
-import { getBackupStats, createBackupZipStream, restoreFromBackupZip } from '../lib/backup.js';
+import { getBackupStats, createBackupZipStream, createSettingsBackupZipStream, restoreFromBackupZip } from '../lib/backup.js';
 import { closeLocalConnections } from '../lib/db.js';
 
 function streamToBuffer(stream) {
@@ -90,6 +90,54 @@ test('Full System Backup & Restore - Local Snapshot, Streaming ZIP, and Migratio
     await assert.rejects(
       () => restoreFromBackupZip(Buffer.from('NOT_A_ZIP'), { dataPath: destDir })
     );
+
+    // 7. Settings-only backup & restore (excludes item photos, preserves API keys/stores/logo)
+    const settingsOnlyDest = await fsp.mkdtemp(path.join(os.tmpdir(), 'inv-settings-dest-'));
+    try {
+      process.env.USER_DATA_PATH = srcDir;
+      closeLocalConnections();
+      const srcMaster = new Database(path.join(srcDir, 'inventory.db'));
+      srcMaster.exec(`
+        CREATE TABLE IF NOT EXISTS categories (id TEXT PRIMARY KEY, name TEXT NOT NULL, parentId TEXT, userId TEXT, createdAt INTEGER);
+        INSERT INTO system_settings (key, value) VALUES ('google_vision_key', 'SECRET-VISION-123');
+        INSERT INTO categories (id, name, createdAt) VALUES ('c1', 'Toys', 1000);
+      `);
+      srcMaster.close();
+
+      const { stream: settingsStream, manifest: settingsManifest } = await createSettingsBackupZipStream({ dataPath: srcDir });
+      assert.equal(settingsManifest.format, 'inventory-system-settings-backup');
+      assert.equal(settingsManifest.logoCount, 1);
+      const settingsZipBuf = await streamToBuffer(settingsStream);
+
+      process.env.USER_DATA_PATH = settingsOnlyDest;
+      closeLocalConnections();
+      const targetMaster = new Database(path.join(settingsOnlyDest, 'inventory.db'));
+      targetMaster.exec(`
+        CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE, isRoot INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS system_settings (key TEXT PRIMARY KEY, value TEXT);
+        CREATE TABLE IF NOT EXISTS store_profiles (id TEXT PRIMARY KEY, name TEXT UNIQUE, boothNumber TEXT, createdAt INTEGER);
+        CREATE TABLE IF NOT EXISTS categories (id TEXT PRIMARY KEY, name TEXT NOT NULL, parentId TEXT, userId TEXT, createdAt INTEGER);
+        INSERT INTO users (id, email, isRoot) VALUES ('new-admin', 'cloud@shop.com', 1);
+      `);
+      targetMaster.close();
+
+      const settingsRestore = await restoreFromBackupZip(settingsZipBuf, { dataPath: settingsOnlyDest });
+      assert.equal(settingsRestore.restoreType, 'settings');
+      assert.ok(settingsRestore.restoredSettingsCount >= 2);
+      assert.equal(settingsRestore.restoredStoresCount, 1);
+      assert.equal(settingsRestore.restoredPhotos, 1); // Only store_logo_1.png, NOT dune.jpg!
+
+      const verifyMaster = new Database(path.join(settingsOnlyDest, 'inventory.db'));
+      assert.equal(verifyMaster.prepare("SELECT value FROM system_settings WHERE key = 'google_vision_key'").get().value, 'SECRET-VISION-123');
+      assert.equal(verifyMaster.prepare("SELECT email FROM users WHERE id = 'new-admin'").get().email, 'cloud@shop.com');
+      verifyMaster.close();
+
+      assert.equal(fs.existsSync(path.join(settingsOnlyDest, 'uploads', 'store_logo_1.png')), true);
+      assert.equal(fs.existsSync(path.join(settingsOnlyDest, 'uploads', 'dune.jpg')), false);
+    } finally {
+      closeLocalConnections();
+      await fsp.rm(settingsOnlyDest, { recursive: true, force: true }).catch(() => {});
+    }
   } finally {
     closeLocalConnections();
     if (prevDataPath === undefined) {

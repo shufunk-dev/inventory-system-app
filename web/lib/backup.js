@@ -5,7 +5,7 @@ import os from 'os';
 import JSZip from 'jszip';
 import Database from 'better-sqlite3';
 import { getDataPath, closeLocalConnections, getMasterDb, getStoreDb } from './db.js';
-import { closeAllConnections, getTenantDbPath } from './dbManager.js';
+import { closeAllConnections, getTenantDbPath, getTenantDb } from './dbManager.js';
 
 const SQLITE_HEADER = Buffer.from('SQLite format 3\0');
 
@@ -179,7 +179,223 @@ export async function createBackupZipStream({
 }
 
 /**
- * Restores a full-system backup ZIP into either Local mode or a SaaS tenant.
+ * Safely extracts all entries under `uploads/` from a loaded JSZip archive into `dataPath/uploads`.
+ */
+async function extractUploadsFromZip(loadedZip, dataPath) {
+  const uploadsDir = path.resolve(dataPath, 'uploads');
+  await fsp.mkdir(uploadsDir, { recursive: true });
+  let count = 0;
+
+  for (const [entryPath, zipObj] of Object.entries(loadedZip.files)) {
+    if (zipObj.dir) continue;
+    const normalized = entryPath.replace(/\\/g, '/');
+    if (!normalized.startsWith('uploads/')) continue;
+
+    const relFile = normalized.slice('uploads/'.length);
+    const safeName = path.basename(relFile);
+    if (!safeName || safeName === '.' || safeName === '..' || safeName === 'debug_latest.zip') {
+      continue;
+    }
+
+    const destPath = path.resolve(uploadsDir, safeName);
+    if (!destPath.startsWith(uploadsDir + path.sep)) continue;
+
+    const fileBuf = await zipObj.async('nodebuffer');
+    await fsp.writeFile(destPath, fileBuf);
+    count++;
+  }
+
+  return count;
+}
+
+const TRANSIENT_SETTING_KEYS = new Set(['last_reset_date', 'siteground_demo']);
+
+/**
+ * Creates a lightweight ZIP containing only system_settings (API keys, store/mall config,
+ * payment/printer/SMTP settings), store_profiles, categories, and any store logo file.
+ */
+export async function createSettingsBackupZipStream({
+  dataPath = getDataPath(),
+  saasTenantId = null,
+  appVersion = '2.0.0'
+} = {}) {
+  const zip = new JSZip();
+  const uploadsFolder = zip.folder('uploads');
+
+  const primaryDb = saasTenantId ? getTenantDb(saasTenantId) : getMasterDb();
+
+  let systemSettings = [];
+  try {
+    systemSettings = primaryDb
+      .prepare('SELECT key, value FROM system_settings')
+      .all()
+      .filter(r => !TRANSIENT_SETTING_KEYS.has(r.key));
+  } catch (e) {}
+
+  let categories = [];
+  try {
+    categories = primaryDb.prepare('SELECT id, name, parentId, userId, createdAt FROM categories').all();
+  } catch (e) {}
+
+  const storeProfiles = [];
+  if (!saasTenantId) {
+    try {
+      const profiles = primaryDb.prepare('SELECT id, name, boothNumber, createdAt FROM store_profiles').all();
+      for (const profile of profiles) {
+        let storeSettings = [];
+        let storeCategories = [];
+        try {
+          const sDb = getStoreDb(profile.id);
+          storeSettings = sDb.prepare('SELECT key, value FROM system_settings').all();
+          storeCategories = sDb.prepare('SELECT id, name, parentId, userId, createdAt FROM categories').all();
+        } catch (e) {}
+        storeProfiles.push({
+          ...profile,
+          systemSettings: storeSettings,
+          categories: storeCategories
+        });
+      }
+    } catch (e) {}
+  }
+
+  // Include store logo(s) if present in uploads/
+  let logoCount = 0;
+  const uploadsDir = path.resolve(dataPath, 'uploads');
+  if (fs.existsSync(uploadsDir)) {
+    const files = await fsp.readdir(uploadsDir).catch(() => []);
+    for (const file of files) {
+      if (file.startsWith('store_logo_')) {
+        const fullPath = path.resolve(uploadsDir, file);
+        const stat = await fsp.stat(fullPath).catch(() => null);
+        if (stat && stat.isFile()) {
+          uploadsFolder.file(file, fs.createReadStream(fullPath), { compression: 'STORE' });
+          logoCount++;
+        }
+      }
+    }
+  }
+
+  const settingsPayload = {
+    systemSettings,
+    categories,
+    storeProfiles
+  };
+
+  const manifest = {
+    format: 'inventory-system-settings-backup',
+    formatVersion: 1,
+    appVersion,
+    exportedAt: new Date().toISOString(),
+    sourceMode: saasTenantId ? 'saas' : 'local',
+    settingsCount: systemSettings.length,
+    storesCount: storeProfiles.length,
+    categoriesCount: categories.length,
+    logoCount
+  };
+
+  zip.file('manifest.json', JSON.stringify(manifest, null, 2), { compression: 'DEFLATE' });
+  zip.file('settings.json', JSON.stringify(settingsPayload, null, 2), { compression: 'DEFLATE' });
+
+  const stream = zip.generateNodeStream({
+    type: 'nodebuffer',
+    streamFiles: true
+  });
+
+  return { stream, manifest };
+}
+
+/**
+ * Restores a settings-only backup ZIP into the active installation without wiping items or users.
+ */
+async function restoreSettingsFromZip(loadedZip, manifest, { dataPath, saasTenantId }) {
+  const settingsFile = loadedZip.file('settings.json');
+  if (!settingsFile) {
+    throw new Error('Invalid settings backup: missing settings.json.');
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(await settingsFile.async('string'));
+  } catch (e) {
+    throw new Error('Invalid settings backup: corrupted settings.json.');
+  }
+
+  const primaryDb = saasTenantId ? getTenantDb(saasTenantId) : getMasterDb();
+
+  let restoredSettingsCount = 0;
+  let restoredStoresCount = 0;
+  let restoredCategoriesCount = 0;
+
+  if (Array.isArray(payload.systemSettings)) {
+    const upsertSetting = primaryDb.prepare('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)');
+    const tx = primaryDb.transaction((rows) => {
+      for (const row of rows) {
+        if (!row || !row.key || TRANSIENT_SETTING_KEYS.has(row.key)) continue;
+        upsertSetting.run(row.key, row.value ?? '');
+        restoredSettingsCount++;
+      }
+    });
+    tx(payload.systemSettings);
+  }
+
+  if (Array.isArray(payload.categories)) {
+    const upsertCat = primaryDb.prepare(
+      'INSERT OR IGNORE INTO categories (id, name, parentId, userId, createdAt) VALUES (?, ?, ?, ?, ?)'
+    );
+    const tx = primaryDb.transaction((rows) => {
+      for (const c of rows) {
+        if (!c || !c.id || !c.name) continue;
+        upsertCat.run(c.id, c.name, c.parentId || null, c.userId || null, c.createdAt || Date.now());
+        restoredCategoriesCount++;
+      }
+    });
+    tx(payload.categories);
+  }
+
+  if (!saasTenantId && Array.isArray(payload.storeProfiles)) {
+    const upsertStore = primaryDb.prepare(
+      'INSERT OR REPLACE INTO store_profiles (id, name, boothNumber, createdAt) VALUES (?, ?, ?, ?)'
+    );
+    for (const store of payload.storeProfiles) {
+      if (!store || !store.id || !store.name) continue;
+      upsertStore.run(store.id, store.name, store.boothNumber || null, store.createdAt || Date.now());
+      restoredStoresCount++;
+
+      const sDb = getStoreDb(store.id);
+      if (Array.isArray(store.systemSettings)) {
+        const upsertStoreSetting = sDb.prepare('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)');
+        for (const row of store.systemSettings) {
+          if (row && row.key) upsertStoreSetting.run(row.key, row.value ?? '');
+        }
+      }
+      if (Array.isArray(store.categories)) {
+        const upsertStoreCat = sDb.prepare(
+          'INSERT OR IGNORE INTO categories (id, name, parentId, userId, createdAt) VALUES (?, ?, ?, ?, ?)'
+        );
+        for (const c of store.categories) {
+          if (c && c.id && c.name) {
+            upsertStoreCat.run(c.id, c.name, c.parentId || null, c.userId || null, c.createdAt || Date.now());
+          }
+        }
+      }
+    }
+  }
+
+  const restoredPhotos = await extractUploadsFromZip(loadedZip, dataPath);
+
+  return {
+    success: true,
+    restoreType: 'settings',
+    manifest,
+    restoredSettingsCount,
+    restoredStoresCount,
+    restoredCategoriesCount,
+    restoredPhotos
+  };
+}
+
+/**
+ * Restores a full-system or settings-only backup ZIP into either Local mode or a SaaS tenant.
  */
 export async function restoreFromBackupZip(zipBuffer, {
   dataPath = getDataPath(),
@@ -198,6 +414,10 @@ export async function restoreFromBackupZip(zipBuffer, {
     manifest = JSON.parse(await manifestFile.async('string'));
   } catch (e) {
     throw new Error('Invalid backup archive: corrupted manifest.json.');
+  }
+
+  if (manifest.format === 'inventory-system-settings-backup') {
+    return await restoreSettingsFromZip(loadedZip, manifest, { dataPath, saasTenantId });
   }
 
   if (manifest.format !== 'inventory-system-full-backup') {
@@ -232,7 +452,6 @@ export async function restoreFromBackupZip(zipBuffer, {
   closeAllConnections();
 
   const restoredDatabases = [];
-  let restoredPhotos = 0;
 
   // 4. Write restored databases
   if (saasTenantId) {
@@ -255,27 +474,7 @@ export async function restoreFromBackupZip(zipBuffer, {
   }
 
   // 5. Extract all uploaded media files safely
-  const uploadsDir = path.resolve(dataPath, 'uploads');
-  await fsp.mkdir(uploadsDir, { recursive: true });
-
-  for (const [entryPath, zipObj] of Object.entries(loadedZip.files)) {
-    if (zipObj.dir) continue;
-    const normalized = entryPath.replace(/\\/g, '/');
-    if (!normalized.startsWith('uploads/')) continue;
-
-    const relFile = normalized.slice('uploads/'.length);
-    const safeName = path.basename(relFile);
-    if (!safeName || safeName === '.' || safeName === '..' || safeName === 'debug_latest.zip') {
-      continue;
-    }
-
-    const destPath = path.resolve(uploadsDir, safeName);
-    if (!destPath.startsWith(uploadsDir + path.sep)) continue;
-
-    const fileBuf = await zipObj.async('nodebuffer');
-    await fsp.writeFile(destPath, fileBuf);
-    restoredPhotos++;
-  }
+  const restoredPhotos = await extractUploadsFromZip(loadedZip, dataPath);
 
   // 6. Re-initialize schema & auto-link any store_*.sqlite files
   if (!saasTenantId) {
@@ -284,6 +483,7 @@ export async function restoreFromBackupZip(zipBuffer, {
 
   return {
     success: true,
+    restoreType: 'full',
     manifest,
     restoredDatabases,
     restoredPhotos

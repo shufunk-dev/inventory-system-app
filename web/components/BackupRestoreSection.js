@@ -54,12 +54,14 @@ export default function BackupRestoreSection() {
     fetchStats();
   }, []);
 
-  const handleDownloadBackup = () => {
+  const handleDownloadBackup = (scope = 'full') => {
     setIsDownloading(true);
     setError('');
     setSuccessMsg('');
-    // Native browser download streams directly to disk for multi-GB backups
-    window.location.href = '/api/admin/backup/export';
+    // Native browser download streams directly to disk
+    window.location.href = scope === 'settings'
+      ? '/api/admin/backup/export?scope=settings'
+      : '/api/admin/backup/export';
     setTimeout(() => setIsDownloading(false), 3000);
   };
 
@@ -108,9 +110,15 @@ export default function BackupRestoreSection() {
       try {
         const data = JSON.parse(xhr.responseText);
         if (xhr.status >= 200 && xhr.status < 300 && data.success) {
-          setSuccessMsg(
-            `Restore complete! Restored ${data.restoredDatabases?.length || 0} database(s) and ${data.restoredPhotos || 0} photo(s).`
-          );
+          if (data.restoreType === 'settings') {
+            setSuccessMsg(
+              `Settings restored! Applied ${data.restoredSettingsCount || 0} setting(s), ${data.restoredStoresCount || 0} store(s), ${data.restoredCategoriesCount || 0} category(s), and ${data.restoredPhotos || 0} logo file(s).`
+            );
+          } else {
+            setSuccessMsg(
+              `Restore complete! Restored ${data.restoredDatabases?.length || 0} database(s) and ${data.restoredPhotos || 0} photo(s).`
+            );
+          }
           setSelectedFile(null);
           if (fileInputRef.current) fileInputRef.current.value = '';
           fetchStats();
@@ -221,20 +229,31 @@ export default function BackupRestoreSection() {
         {/* Export Card */}
         <div className="bg-gray-950/60 border border-gray-800 rounded-xl p-5 flex flex-col justify-between">
           <div>
-            <h3 className="font-bold text-white mb-1">1. Export Full Backup</h3>
+            <h3 className="font-bold text-white mb-1">1. Export Backup</h3>
             <p className="text-xs text-gray-400 mb-4 leading-relaxed">
-              Creates a crash-consistent SQLite snapshot of all databases and streams every photo without loading the entire archive into memory.
+              Download a full backup (all items, databases, and photos) or a lightweight Settings &amp; Stores backup (API keys, store profiles, logos, and categories only—ideal if you&apos;re re-uploading photo ZIPs separately).
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleDownloadBackup}
-            disabled={isDownloading}
-            className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold py-3 px-5 rounded-xl transition-all shadow-lg disabled:opacity-60"
-          >
-            {isDownloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <HardDriveDownload className="w-4 h-4" />}
-            <span>{isDownloading ? 'Starting Download...' : 'Download Full Backup (.zip)'}</span>
-          </button>
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={() => handleDownloadBackup('settings')}
+              disabled={isDownloading}
+              className="w-full flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 text-cyan-300 font-bold py-2.5 px-5 rounded-xl border border-cyan-500/30 transition-all disabled:opacity-60 text-sm"
+            >
+              <HardDriveDownload className="w-4 h-4" />
+              <span>Download Settings &amp; Stores Only (.zip)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDownloadBackup('full')}
+              disabled={isDownloading}
+              className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold py-3 px-5 rounded-xl transition-all shadow-lg disabled:opacity-60"
+            >
+              {isDownloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <HardDriveDownload className="w-4 h-4" />}
+              <span>{isDownloading ? 'Starting Download...' : 'Download Full Backup (.zip)'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Restore Card */}
