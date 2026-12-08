@@ -779,10 +779,29 @@ export function scheduleMidnightReset() {
   }
 }
 
+export function getDataPath() {
+  return process.env.USER_DATA_PATH || process.cwd();
+}
+
+export function closeLocalConnections() {
+  if (masterDb) {
+    try {
+      masterDb.close();
+    } catch (e) {}
+    masterDb = null;
+  }
+  for (const [, storeDb] of storeDbs.entries()) {
+    try {
+      storeDb.close();
+    } catch (e) {}
+  }
+  storeDbs.clear();
+}
+
 export function getStoreDb(storeId) {
   let storeDb = storeDbs.get(storeId);
   if (!storeDb) {
-    const dataPath = process.env.USER_DATA_PATH || process.cwd();
+    const dataPath = getDataPath();
     const storeDbPath = path.resolve(dataPath, `store_${storeId}.sqlite`);
     storeDb = new Database(storeDbPath);
     initializeStoreSchema(storeDb);

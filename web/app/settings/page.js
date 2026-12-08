@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Shield, Key, Save, Loader2, Mail, User, Store, CreditCard, QrCode, Printer, Gamepad2, Film } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import TenantSalesReport from '@/components/TenantSalesReport';
+import BackupRestoreSection from '@/components/BackupRestoreSection';
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -1918,6 +1919,8 @@ sudo usermod -aG docker $USER`}
           </p>
         </div>
       )}
+
+      {(user?.isAdmin || user?.isRoot) && <BackupRestoreSection />}
 
       <div className="mb-6">
         {message && (
