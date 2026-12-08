@@ -35,6 +35,12 @@ export async function POST(request) {
     const ext = path.extname(originalName) || '.jpg';
     const filename = `${id}${ext}`;
     const imagePath = `/api/file/${filename}`;
+
+    // Derive item name from filename (same as ZIP upload), falling back to 'Analyzing Photo...' only for generic camera names
+    const nameWithoutExt = path.basename(originalName, ext);
+    const cleanedName = nameWithoutExt.replace(/[-_]+/g, ' ').trim();
+    const isGenericCameraName = !cleanedName || /^(img|pxl|dsc|dcim|photo|image|screenshot|cam)(\s+\d+)*$/i.test(cleanedName);
+    const itemName = isGenericCameraName ? 'Analyzing Photo...' : cleanedName;
     
     // Save file
     await fs.writeFile(path.join(uploadsDir, filename), buffer);
@@ -49,7 +55,7 @@ export async function POST(request) {
       id,
       user.id,
       categoryId,
-      'Analyzing Photo...',
+      itemName,
       itemType,
       imagePath,
       'pending',
