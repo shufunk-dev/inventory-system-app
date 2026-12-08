@@ -118,7 +118,7 @@ export default function SettingsPage() {
 
   const fetchSearxngStatus = async () => {
     try {
-      const res = await fetch('/api/admin/searxng');
+      const res = await fetch('/api/admin/searxng', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setSearxngStatus({ ...data, loading: false });
@@ -1195,6 +1195,16 @@ export default function SettingsPage() {
                 {searxngStatus.endpointActive ? (
                   <div className="text-green-400 bg-green-950/20 border border-green-900/30 p-3.5 rounded-xl text-xs">
                     <strong>Service Active</strong>: SearXNG instance is responding and active at <code>{apiKeys.searxngUrl || 'http://localhost:8080'}</code>.
+                  </div>
+                ) : (apiKeys.searxngUrl && !apiKeys.searxngUrl.includes('localhost') && !apiKeys.searxngUrl.includes('127.0.0.1')) ? (
+                  <div className="text-amber-300 bg-amber-950/20 border border-amber-900/30 p-3.5 rounded-xl text-xs space-y-1">
+                    <div>
+                      <strong>Remote SearXNG Unreachable</strong>: Could not reach <code>{apiKeys.searxngUrl}</code>
+                      {searxngStatus.endpointError ? ` (${searxngStatus.endpointError})` : ''}.
+                    </div>
+                    <p className="text-amber-200/70">
+                      Verify your Cloudflare Tunnel for <code>searx.shufelt.net</code> points to <code>http://localhost:8080</code> and SearXNG is running on your Pi.
+                    </p>
                   </div>
                 ) : (
                   <>

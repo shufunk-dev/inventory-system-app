@@ -9,6 +9,8 @@ import axios from 'axios';
 
 const execPromise = util.promisify(exec);
 
+export const dynamic = 'force-dynamic';
+
 async function checkAdmin() {
   const user = await getUser();
   return user && (user.isAdmin || user.isRoot);
@@ -40,40 +42,64 @@ export async function GET() {
   }
 
   // 2. Check if endpoint is active (anywhere on the network)
+  let endpointError = null;
+  const baseUrl = searxngUrl.replace(/\/$/, '');
+  const reqHeaders = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    'Accept': 'application/json,text/html,*/*'
+  };
   try {
-    const testUrl = `${searxngUrl.replace(/\/$/, '')}/search?q=ping&format=json`;
-    const res = await axios.get(testUrl, { timeout: 2000 });
+    const testUrl = `${baseUrl}/search?q=ping&format=json`;
+    const res = await axios.get(testUrl, { timeout: 6000, headers: reqHeaders });
     if (res.status === 200) {
       endpointActive = true;
     }
   } catch (e) {
-    // Ignore
+    // Fallback to root healthcheck in case search engines timed out or JSON format is restricted
+    try {
+      const rootRes = await axios.get(baseUrl, { timeout: 5000, headers: reqHeaders });
+      if (rootRes.status === 200) {
+        endpointActive = true;
+      }
+    } catch (e2) {
+      endpointError = e?.response?.status
+        ? `HTTP ${e.response.status}`
+        : (e?.code || e?.message || 'Connection failed');
+    }
   }
 
-  // 3. Check if docker is installed locally
-  try {
-    await execPromise('docker --version');
-    dockerInstalled = true;
+  // 3. Check if docker is installed locally (skip if remote URL already responded)
+  if (!endpointActive) {
+    try {
+      await execPromise('docker --version');
+      dockerInstalled = true;
 
-    // 4. Check local container status
-    const { stdout } = await execPromise('docker ps -a --filter name=searxng --format "{{.Status}}"');
-    if (stdout.trim()) {
-      if (stdout.toLowerCase().includes('up')) {
-        containerStatus = 'running';
-      } else {
-        containerStatus = 'stopped';
+      // 4. Check local container status
+      const { stdout } = await execPromise('docker ps -a --filter name=searxng --format "{{.Status}}"');
+      if (stdout.trim()) {
+        if (stdout.toLowerCase().includes('up')) {
+          containerStatus = 'running';
+        } else {
+          containerStatus = 'stopped';
+        }
       }
+    } catch (e) {
+      dockerInstalled = false;
+      containerStatus = 'docker_missing';
     }
-  } catch (e) {
-    dockerInstalled = false;
-    containerStatus = 'docker_missing';
   }
 
   return NextResponse.json({
     platform,
     dockerInstalled,
     containerStatus,
-    endpointActive
+    endpointActive,
+    endpointError,
+    searxngUrl: baseUrl
+  }, {
+    headers: {
+      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate'
+    }
   });
 }
 
