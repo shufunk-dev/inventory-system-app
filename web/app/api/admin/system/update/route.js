@@ -7,8 +7,7 @@ export async function GET() {
     const data = await res.json();
     return NextResponse.json(data);
   } catch (error) {
-    console.error('Failed to connect to Electron IPC:', error);
-    // If we're not running in Electron (e.g. npm run dev), simulate a status
+    // Expected on web/SiteGround deployments where Electron IPC is not running
     return NextResponse.json({ status: 'up-to-date', message: 'Not running in packaged app environment.', version: '' });
   }
 }

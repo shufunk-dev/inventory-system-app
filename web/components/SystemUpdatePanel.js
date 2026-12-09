@@ -21,9 +21,26 @@ export default function SystemUpdatePanel() {
     };
 
     fetchStatus();
-    const interval = setInterval(fetchStatus, 3000);
-    return () => clearInterval(interval);
   }, []);
+
+  // Only poll while an Electron update check/download is actively running
+  useEffect(() => {
+    if (statusInfo.status !== 'checking' && statusInfo.status !== 'downloading') {
+      return;
+    }
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch('/api/admin/system/update');
+        if (res.ok) {
+          const data = await res.json();
+          setStatusInfo(data);
+        }
+      } catch (err) {
+        console.error('Failed to fetch update status', err);
+      }
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [statusInfo.status]);
 
   const handleCheckUpdate = async () => {
     setLoading(true);

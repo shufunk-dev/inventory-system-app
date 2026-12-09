@@ -33,8 +33,10 @@ export default function ServerLogsPanel() {
   useEffect(() => {
     if (!autoRefresh) return;
     const interval = setInterval(() => {
-      fetchLogs(true);
-    }, 3000);
+      if (typeof document === 'undefined' || !document.hidden) {
+        fetchLogs(true);
+      }
+    }, 5000);
     return () => clearInterval(interval);
   }, [autoRefresh]);
 

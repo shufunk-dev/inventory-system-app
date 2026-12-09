@@ -46,9 +46,20 @@ export default function MarketValueRefreshPanel() {
 
   useEffect(() => {
     fetchStatus();
-    const interval = setInterval(fetchStatus, 3000);
-    return () => clearInterval(interval);
   }, []);
+
+  // Poll every 5s ONLY while items are actively queued and the tab is visible
+  useEffect(() => {
+    const isActive = status && (status.pending > 0 || status.pending_price_refresh > 0);
+    if (!isActive) return;
+
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        fetchStatus();
+      }
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [status?.pending, status?.pending_price_refresh]);
 
   const handleRefresh = async (retryOnly = false) => {
     if (retryOnly) {
