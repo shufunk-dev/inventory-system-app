@@ -8,6 +8,11 @@ const { NextResponse } = require('next/server');
 
 export const dynamic = 'force-dynamic';
 
+const STATUS_CACHE_TTL_MS = 3000;
+const statusCache =
+  globalThis.__marketValueStatusCache ||
+  (globalThis.__marketValueStatusCache = new Map());
+
 export async function GET() {
   try {
     const admin = await getUser();
@@ -16,6 +21,19 @@ export async function GET() {
     }
 
     const db = await getDb();
+    const cacheKey = db.name || 'default';
+    const cached = statusCache.get(cacheKey);
+
+    if (cached && Date.now() - cached.ts < STATUS_CACHE_TTL_MS) {
+      return NextResponse.json(
+        { ...cached.counts, workerRunning: isWorkerActive() },
+        {
+          headers: {
+            'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate'
+          }
+        }
+      );
+    }
     
     // Get counts grouped by syncStatus
     const rows = db.prepare(`
@@ -60,6 +78,7 @@ export async function GET() {
       triggerWorker();
     }
     counts.workerRunning = isWorkerActive();
+    statusCache.set(cacheKey, { counts: { ...counts }, ts: Date.now() });
 
     return NextResponse.json(counts, {
       headers: {

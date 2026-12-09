@@ -297,6 +297,10 @@ export function initializeSchema(db) {
     }
   }
 
+  try {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_items_sync_status ON items(syncStatus)');
+  } catch (e) {}
+
   // Sync changelogs to database
   syncChangelogs(db);
 }

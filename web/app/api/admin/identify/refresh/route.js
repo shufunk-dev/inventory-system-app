@@ -69,7 +69,8 @@ export async function POST(request) {
       }
     }
 
-    // Trigger the background worker queue loop for object identification
+    // Invalidate cached status counts and trigger the background worker queue loop
+    globalThis.__marketValueStatusCache?.delete(db.name || 'default');
     triggerWorker();
 
     return NextResponse.json({

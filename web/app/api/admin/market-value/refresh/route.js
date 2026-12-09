@@ -70,7 +70,8 @@ export async function POST(request) {
       }
     }
 
-    // Trigger the background queue processing loop
+    // Invalidate cached status counts and trigger the background queue processing loop
+    globalThis.__marketValueStatusCache?.delete(db.name || 'default');
     triggerWorker();
 
     return NextResponse.json({
