@@ -10,7 +10,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   Loader2,
-  RefreshCw
+  RefreshCw,
+  Trash2
 } from 'lucide-react';
 import { CHUNK_THRESHOLD_BYTES, uploadFileInChunks } from '@/lib/chunkedUpload';
 
@@ -35,6 +36,10 @@ export default function BackupRestoreSection() {
   const [restoreStatus, setRestoreStatus] = useState(''); // '' | 'uploading' | 'processing'
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [clearConfirmText, setClearConfirmText] = useState('');
+  const [isClearing, setIsClearing] = useState(false);
 
   const fetchStats = async () => {
     setLoadingStats(true);
@@ -334,6 +339,97 @@ export default function BackupRestoreSection() {
             <span>{isRestoring ? 'Restoring...' : 'Restore Full Backup'}</span>
           </button>
         </div>
+      </div>
+
+      {/* Clear All Items (Keep Settings) */}
+      <div className="mt-6 bg-red-950/20 border border-red-900/50 rounded-xl p-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h3 className="font-bold text-red-300 flex items-center gap-2 mb-1">
+              <Trash2 className="w-4 h-4 text-red-400" />
+              3. Clear All Inventory Items (Keep Settings)
+            </h3>
+            <p className="text-xs text-gray-400 leading-relaxed">
+              Removes all items and their uploaded photos from the active store while keeping your store name, API keys, license key, categories, users, and sales history intact.
+            </p>
+          </div>
+          {!showClearConfirm && (
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setSuccessMsg('');
+                setClearConfirmText('');
+                setShowClearConfirm(true);
+              }}
+              className="shrink-0 flex items-center justify-center gap-2 bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 font-bold py-2.5 px-4 rounded-xl text-xs transition-all cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Clear All Items...</span>
+            </button>
+          )}
+        </div>
+
+        {showClearConfirm && (
+          <div className="mt-4 pt-4 border-t border-red-900/40 flex flex-col sm:flex-row sm:items-center gap-3">
+            <input
+              type="text"
+              value={clearConfirmText}
+              onChange={(e) => setClearConfirmText(e.target.value)}
+              placeholder='Type DELETE ALL to confirm'
+              disabled={isClearing}
+              className="flex-1 bg-gray-950 border border-red-800/60 text-white rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-red-500"
+            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  setIsClearing(true);
+                  setError('');
+                  setSuccessMsg('');
+                  try {
+                    const res = await fetch('/api/item/clear-all', {
+                      method: 'DELETE',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ confirm: clearConfirmText.trim() })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                      throw new Error(data.error || 'Failed to clear items');
+                    }
+                    setSuccessMsg(
+                      `Deleted ${data.deletedCount} item(s) and ${data.deletedImages} photo(s). All settings, API keys, and categories were preserved.`
+                    );
+                    setShowClearConfirm(false);
+                    setClearConfirmText('');
+                    await fetchStats();
+                    router.refresh();
+                  } catch (e) {
+                    setError(e.message || 'Failed to clear items.');
+                  } finally {
+                    setIsClearing(false);
+                  }
+                }}
+                disabled={clearConfirmText.trim() !== 'DELETE ALL' || isClearing}
+                className="flex items-center justify-center gap-2 bg-red-600 hover:bg-red-500 disabled:bg-gray-800 disabled:text-gray-500 text-white font-bold py-2 px-4 rounded-xl text-xs transition-all cursor-pointer"
+              >
+                {isClearing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                <span>{isClearing ? 'Deleting...' : 'Permanently Delete All Items'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowClearConfirm(false);
+                  setClearConfirmText('');
+                }}
+                disabled={isClearing}
+                className="py-2 px-3 rounded-xl text-xs font-semibold text-gray-400 hover:text-white bg-gray-800 hover:bg-gray-700 transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
