@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import QuickAddItemsModal from '@/components/QuickAddItemsModal';
+import { compressImageFile } from '@/lib/imageCompress';
 import { 
   Upload, 
   Layers, 
@@ -278,11 +279,15 @@ export default function BulkIntakePage() {
       if (zipFile) {
         formData.append('zipFile', zipFile);
       } else {
-        // Send files in order derived from current preview state
-        pairsPreview.forEach(pair => {
-          if (pair.frontFile) formData.append('files', pair.frontFile);
-          if (pair.backFile) formData.append('files', pair.backFile);
-        });
+        // Compress images client-side and send in order derived from current preview state
+        for (const pair of pairsPreview) {
+          if (pair.frontFile) {
+            formData.append('files', await compressImageFile(pair.frontFile));
+          }
+          if (pair.backFile) {
+            formData.append('files', await compressImageFile(pair.backFile));
+          }
+        }
       }
 
       setUploadProgress(50);

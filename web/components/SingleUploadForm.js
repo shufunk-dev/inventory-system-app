@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Camera, Loader2, X, Plus } from 'lucide-react';
 import { buildCategoryTree } from '@/lib/categories';
+import { compressImageFile } from '@/lib/imageCompress';
 
 export default function SingleUploadForm() {
   const [selectedFiles, setSelectedFiles] = useState([]);
@@ -61,10 +62,11 @@ export default function SingleUploadForm() {
         finalCategoryId = newCat.id;
       }
 
-      // 2. Upload the Photos
+      // 2. Upload the Photos (compressed client-side before sending)
       for (const file of selectedFiles) {
+        const compressedFile = await compressImageFile(file);
         const formData = new FormData();
-        formData.append('file', file);
+        formData.append('file', compressedFile);
         if (finalCategoryId) {
           formData.append('categoryId', finalCategoryId);
         }

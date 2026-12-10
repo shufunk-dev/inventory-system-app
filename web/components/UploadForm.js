@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Upload, Loader2, X, Plus } from 'lucide-react';
 import { buildCategoryTree } from '@/lib/categories';
 import { CHUNK_THRESHOLD_BYTES, uploadFileInChunks } from '@/lib/chunkedUpload';
+import { compressImageFile } from '@/lib/imageCompress';
 
 export default function UploadForm() {
   const [selectedFiles, setSelectedFiles] = useState([]);
@@ -104,14 +105,15 @@ export default function UploadForm() {
         finalCategoryId = '';
       }
 
-      // 2. Upload the file (automatically use 5 MB chunked upload for large ZIPs)
+      // 2. Upload the file (compress images client-side; use 5 MB chunked upload for large ZIPs)
       try {
+        const fileToUpload = await compressImageFile(file);
         let res;
-        if (file.size > CHUNK_THRESHOLD_BYTES) {
-          const chunkUploadId = await uploadFileInChunks(file, (pct) => {
-            setUploadProgress(`Uploading ${file.name} (${i + 1} of ${selectedFiles.length}) — ${pct}%`);
+        if (fileToUpload.size > CHUNK_THRESHOLD_BYTES) {
+          const chunkUploadId = await uploadFileInChunks(fileToUpload, (pct) => {
+            setUploadProgress(`Uploading ${fileToUpload.name} (${i + 1} of ${selectedFiles.length}) — ${pct}%`);
           });
-          setUploadProgress(`Extracting & importing ${file.name}...`);
+          setUploadProgress(`Extracting & importing ${fileToUpload.name}...`);
           res = await fetch('/api/upload', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -123,7 +125,7 @@ export default function UploadForm() {
           });
         } else {
           const formData = new FormData();
-          formData.append('file', file);
+          formData.append('file', fileToUpload);
           formData.append('itemType', config.itemType || 'standard');
           if (finalCategoryId) {
             formData.append('categoryId', finalCategoryId);

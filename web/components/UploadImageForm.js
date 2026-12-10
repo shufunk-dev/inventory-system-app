@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Upload, Loader2 } from 'lucide-react';
+import { compressImageFile } from '@/lib/imageCompress';
 
 export default function UploadImageForm({ itemId }) {
   const [isUploading, setIsUploading] = useState(false);
@@ -13,8 +14,9 @@ export default function UploadImageForm({ itemId }) {
     if (!file) return;
 
     setIsUploading(true);
+    const compressedFile = await compressImageFile(file);
     const formData = new FormData();
-    formData.append('file', file);
+    formData.append('file', compressedFile);
 
     try {
       const res = await fetch(`/api/item/${itemId}/image`, {
