@@ -465,7 +465,8 @@ export function getMasterDb() {
     try {
       const boothCount = masterDb.prepare("SELECT count(*) as count FROM store_profiles").get()?.count || 0;
       const itemsCount = masterDb.prepare("SELECT count(*) as count FROM items").get()?.count || 0;
-      if (boothCount === 0 || itemsCount === 0) {
+      const rootUserCount = masterDb.prepare("SELECT count(*) as count FROM users WHERE isRoot = 1").get()?.count || 0;
+      if (boothCount === 0 || itemsCount === 0 || rootUserCount === 0) {
         console.log('[demo] Unseeded demo database detected. Auto-seeding initial booths and sample data...');
         seedDemoData();
       }
