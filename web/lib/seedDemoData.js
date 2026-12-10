@@ -175,13 +175,16 @@ export function seedDemoData(customDataPath = null) {
 
   // Clear existing records to ensure idempotent fresh seed
   masterDb.exec(`
-    DELETE FROM users;
-    DELETE FROM sessions;
-    DELETE FROM store_profiles;
-    DELETE FROM categories;
+    PRAGMA foreign_keys = OFF;
     DELETE FROM items;
     DELETE FROM pos_items;
     DELETE FROM payment_transactions;
+    DELETE FROM promotions;
+    DELETE FROM sessions;
+    DELETE FROM categories;
+    DELETE FROM store_profiles;
+    DELETE FROM users;
+    PRAGMA foreign_keys = ON;
   `);
 
   const now = Date.now();
