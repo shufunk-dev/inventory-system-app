@@ -1,6 +1,6 @@
 {
   "name": "inventory-system-electron",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Inventory System Native App",
   "author": "Shufelt Designs llc",
   "main": "main.js",

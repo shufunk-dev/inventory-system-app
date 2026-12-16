@@ -89,7 +89,7 @@ export async function getBackupStats({ dataPath = getDataPath(), saasTenantId = 
 export async function createBackupZipStream({
   dataPath = getDataPath(),
   saasTenantId = null,
-  appVersion = '2.0.0'
+  appVersion = '2.0.01'
 } = {}) {
   const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'inv-backup-'));
   const zip = new JSZip();
@@ -217,7 +217,7 @@ const TRANSIENT_SETTING_KEYS = new Set(['last_reset_date', 'siteground_demo']);
 export async function createSettingsBackupZipStream({
   dataPath = getDataPath(),
   saasTenantId = null,
-  appVersion = '2.0.0'
+  appVersion = '2.0.01'
 } = {}) {
   const zip = new JSZip();
   const uploadsFolder = zip.folder('uploads');

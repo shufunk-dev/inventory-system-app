@@ -153,7 +153,7 @@ export default async function RootLayout({ children }) {
                     </div>
                   ) : (
                     <div className="text-sm font-medium text-gray-500 bg-gray-900 px-3 py-1 rounded-full border border-gray-800 hidden md:block">
-                      Beta 2.0.0
+                      Beta 2.0.01
                     </div>
                   )}
 

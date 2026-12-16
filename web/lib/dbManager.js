@@ -368,6 +368,18 @@ export function closeAllConnections() {
 // Master seed data for changelogs (unified layout)
 const seedData = [
   {
+    version: 'Beta 2.0.01', date: 'December 16, 2026', title: 'Auto-Resume Worker, CPU & Polling Optimizations, Client-Side Image Compression & Clear All Items',
+    changes: JSON.stringify([
+      { type: 'web', text: 'Added AUTO_RESUME_WORKER startup instrumentation hook and status-check recovery so interrupted price scans and AI identification queues resume automatically after server restarts or redeploys.' },
+      { type: 'web', text: 'Optimized admin dashboard polling to pause when tabs are hidden, stop completely once queues reach zero, and eliminate redundant Electron IPC error logging on web hosts.' },
+      { type: 'web', text: 'Added an items(syncStatus) SQLite index and 3-second per-store in-memory cache on /api/admin/market-value/status.' },
+      { type: 'web', text: 'Implemented browser-side image resizing and compression (max 1600px, preserving filenames) across Quick Photo, Bulk Upload, Item Image Upload, and Duplex Intake.' },
+      { type: 'web', text: 'Added Clear All Inventory Items (Keep Settings) in Settings to wipe items and uploaded photos while preserving store settings, API keys, categories, users, and sales history.' },
+      { type: 'web', text: 'Fixed Demo Mode midnight reset foreign-key ordering and /setup redirect guards so demo logins always remain active.' },
+      { type: 'web', text: 'Bumped system version to Beta 2.0.01 across Web navbar, POS receipts, backup manifests, and package manifests.' }
+    ])
+  },
+  {
     version: 'Beta 2.0.0', date: 'November 12, 2026', title: 'Timed Sales Engine, Scheduled Promotions, Live Kiosks & Physical Booth Signage Generator',
     changes: JSON.stringify([
       { type: 'web', text: 'Implemented Promotions & Timed Sales Engine supporting percentage or dollar discounts across entire booths, categories, tags, or individual items.' },
