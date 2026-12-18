@@ -1,5 +1,6 @@
 import { getGlobalDb } from '../../../../lib/db.js';
 import { getUser } from '../../../../lib/auth.js';
+import { decryptJsonSetting, encryptJsonSetting } from '../../../../lib/crypto.js';
 import { startTunnel, stopTunnel, getTunnelStatus } from '../../../../lib/tunnelManager.js';
 import { POST as activateLicense } from '../../central/license/route.js';
 import { createRequire } from 'module';
@@ -43,7 +44,7 @@ export async function GET() {
     };
 
     if (row && row.value) {
-      config = { ...config, ...JSON.parse(row.value) };
+      config = { ...config, ...decryptJsonSetting(row.value, {}) };
     }
 
     const daemonStatus = getTunnelStatus();
@@ -123,7 +124,7 @@ export async function POST(request) {
     if (customToken === '••••••••') {
       const existingRow = db.prepare("SELECT value FROM system_settings WHERE key = 'tunnel_config'").get();
       if (existingRow && existingRow.value) {
-        const existingParsed = JSON.parse(existingRow.value);
+        const existingParsed = decryptJsonSetting(existingRow.value, {});
         config.customToken = existingParsed.customToken || '';
         config.activeToken = existingParsed.activeToken || '';
       }
@@ -133,7 +134,7 @@ export async function POST(request) {
       INSERT INTO system_settings (key, value)
       VALUES ('tunnel_config', ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value
-    `).run(JSON.stringify(config));
+    `).run(encryptJsonSetting(config));
 
     // Spawn the background cloudflared daemon
     startTunnel(config.activeToken);
@@ -164,14 +165,14 @@ export async function DELETE() {
     // Update isConnected flag in database settings
     const existingRow = db.prepare("SELECT value FROM system_settings WHERE key = 'tunnel_config'").get();
     if (existingRow && existingRow.value) {
-      const config = JSON.parse(existingRow.value);
+      const config = decryptJsonSetting(existingRow.value, {});
       config.isConnected = false;
       
       db.prepare(`
         UPDATE system_settings
         SET value = ?
         WHERE key = 'tunnel_config'
-      `).run(JSON.stringify(config));
+      `).run(encryptJsonSetting(config));
     }
 
     return NextResponse.json({

@@ -1,4 +1,5 @@
 import { getGlobalDb } from './db.js';
+import { decryptJsonSetting } from './crypto.js';
 import nodemailer from 'nodemailer';
 
 export async function getSmtpConfig() {
@@ -7,7 +8,7 @@ export async function getSmtpConfig() {
   try {
     const row = db.prepare("SELECT value FROM system_settings WHERE key = 'smtp_config'").get();
     if (row && row.value) {
-      dbConfig = JSON.parse(row.value);
+      dbConfig = decryptJsonSetting(row.value, null);
     }
   } catch (e) {
     console.error('Error fetching SMTP config from db:', e);

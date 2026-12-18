@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { getDb, getGlobalDb } from './db.js';
+import { decryptJsonSetting } from './crypto.js';
 import fs from 'fs/promises';
 import path from 'path';
 import FormData from 'form-data';
@@ -614,7 +615,7 @@ async function fetchSearchEnginePrice(name, extraKeywords = '', barcode = null) 
       const globalDb = await getGlobalDb();
       const keysRow = globalDb.prepare("SELECT value FROM system_settings WHERE key = 'api_keys'").get();
       if (keysRow && keysRow.value) {
-        const keys = JSON.parse(keysRow.value);
+        const keys = decryptJsonSetting(keysRow.value, {});
         if (keys.ebayClientId) process.env.EBAY_CLIENT_ID = keys.ebayClientId;
         if (keys.ebayClientSecret) process.env.EBAY_CLIENT_SECRET = keys.ebayClientSecret;
         if (keys.ebayMarketplaceId) process.env.EBAY_MARKETPLACE_ID = keys.ebayMarketplaceId;
@@ -1581,7 +1582,7 @@ export async function fetchItemDetails(item, db, options = {}) {
     const globalDb = await getGlobalDb();
     const keysRow = globalDb.prepare("SELECT value FROM system_settings WHERE key = 'api_keys'").get();
     if (keysRow) {
-      const keys = JSON.parse(keysRow.value);
+      const keys = decryptJsonSetting(keysRow.value, {});
       console.log(`[Worker Debug] Loaded API keys. searxngUrl in DB: "${keys.searxngUrl}"`);
       if (keys.googleVisionKey) {
         process.env.GOOGLE_VISION_API_KEY = keys.googleVisionKey;

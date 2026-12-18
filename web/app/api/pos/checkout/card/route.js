@@ -1,5 +1,6 @@
 import { getDb, getGlobalDb } from '../../../../../lib/db.js';
 import { getUser } from '../../../../../lib/auth.js';
+import { decryptJsonSetting } from '../../../../../lib/crypto.js';
 import { resolveTenantIdByEmail } from '../../../../../lib/dbManager.js';
 import axios from 'axios';
 import crypto from 'crypto';
@@ -79,7 +80,7 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Payment gateway integration is not configured' }, { status: 400 });
     }
 
-    const config = JSON.parse(row.value);
+    const config = decryptJsonSetting(row.value, {});
     if (!config.provider || config.provider === 'none') {
       return NextResponse.json({ error: 'Card reader integration is disabled' }, { status: 400 });
     }

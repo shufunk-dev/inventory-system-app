@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getUser } from '@/lib/auth';
 import { getGlobalDb } from '@/lib/db';
 import { verifyToken } from '@/lib/totp';
+import { decryptSecret } from '@/lib/crypto';
 
 export async function POST(request) {
   const user = await getUser();
@@ -23,7 +24,7 @@ export async function POST(request) {
       return NextResponse.json({ error: '2FA is not set up.' }, { status: 400 });
     }
 
-    const isValid = verifyToken(dbUser.twoFactorSecret, code);
+    const isValid = verifyToken(decryptSecret(dbUser.twoFactorSecret), code);
     if (!isValid) {
       return NextResponse.json({ error: 'Invalid verification code.' }, { status: 400 });
     }

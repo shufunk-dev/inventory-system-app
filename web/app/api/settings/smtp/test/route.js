@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getUser } from '../../../../../lib/auth.js';
 import { getGlobalDb } from '../../../../../lib/db.js';
+import { decryptJsonSetting } from '../../../../../lib/crypto.js';
 import nodemailer from 'nodemailer';
 
 async function checkAdmin() {
@@ -26,7 +27,7 @@ export async function POST(request) {
       try {
         const existingRow = db.prepare("SELECT value FROM system_settings WHERE key = 'smtp_config'").get();
         if (existingRow && existingRow.value) {
-          const existingParsed = JSON.parse(existingRow.value);
+          const existingParsed = decryptJsonSetting(existingRow.value, {});
           pass = existingParsed.pass || '';
         }
       } catch (e) {}

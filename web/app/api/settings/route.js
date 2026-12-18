@@ -1,5 +1,6 @@
 import { getGlobalDb } from '../../../lib/db.js';
 import { getUser } from '../../../lib/auth.js';
+import { decryptJsonSetting, encryptJsonSetting } from '../../../lib/crypto.js';
 import { createRequire } from 'module';
 
 export const dynamic = 'force-dynamic';
@@ -198,7 +199,7 @@ export async function GET() {
       if (row.key === 'receipt_footer') settings.receiptFooter = row.value;
       if (row.key === 'receipt_logo') settings.receiptLogo = row.value;
       if (row.key === 'api_keys') {
-        const parsed = JSON.parse(row.value);
+        const parsed = decryptJsonSetting(row.value, {});
         settings.apiKeys = { ...settings.apiKeys, ...parsed };
         if (settings.apiKeys.ebayClientSecret) {
           settings.apiKeys.ebayClientSecret = '••••••••';
@@ -206,18 +207,18 @@ export async function GET() {
       }
       if (row.key === 'active_tier') settings.activeTier = row.value;
       if (row.key === 'smtp_config') {
-        const parsed = JSON.parse(row.value);
+        const parsed = decryptJsonSetting(row.value, {});
         if (parsed.pass) parsed.pass = '••••••••';
         settings.smtpConfig = { ...settings.smtpConfig, ...parsed };
       }
       if (row.key === 'payment_config') {
-        const parsed = JSON.parse(row.value);
+        const parsed = decryptJsonSetting(row.value, {});
         if (parsed.stripeApiKey) parsed.stripeApiKey = '••••••••';
         if (parsed.squareAccessToken) parsed.squareAccessToken = '••••••••';
         settings.paymentConfig = { ...settings.paymentConfig, ...parsed };
       }
       if (row.key === 'tunnel_config') {
-        const parsed = JSON.parse(row.value);
+        const parsed = decryptJsonSetting(row.value, {});
         if (parsed.customToken) parsed.customToken = '••••••••';
         if (parsed.activeToken) parsed.activeToken = '••••••••';
         settings.tunnelConfig = { ...settings.tunnelConfig, ...parsed };
@@ -282,12 +283,12 @@ export async function PUT(request) {
           try {
             const existingRow = db.prepare("SELECT value FROM system_settings WHERE key = 'api_keys'").get();
             if (existingRow && existingRow.value) {
-              const prev = JSON.parse(existingRow.value);
+              const prev = decryptJsonSetting(existingRow.value, {});
               keysToSave.ebayClientSecret = prev.ebayClientSecret || '';
             }
           } catch (e) {}
         }
-        updateStmt.run('api_keys', JSON.stringify(keysToSave));
+        updateStmt.run('api_keys', encryptJsonSetting(keysToSave));
       }
       if (data.activeTier) {
         updateStmt.run('active_tier', data.activeTier);
@@ -298,7 +299,7 @@ export async function PUT(request) {
           try {
             const existingRow = db.prepare("SELECT value FROM system_settings WHERE key = 'smtp_config'").get();
             if (existingRow && existingRow.value) {
-              const existingParsed = JSON.parse(existingRow.value);
+              const existingParsed = decryptJsonSetting(existingRow.value, {});
               configToSave.pass = existingParsed.pass || '';
             } else {
               configToSave.pass = '';
@@ -307,7 +308,7 @@ export async function PUT(request) {
             configToSave.pass = '';
           }
         }
-        updateStmt.run('smtp_config', JSON.stringify(configToSave));
+        updateStmt.run('smtp_config', encryptJsonSetting(configToSave));
       }
       if (data.paymentConfig) {
         let configToSave = { ...data.paymentConfig };
@@ -316,7 +317,7 @@ export async function PUT(request) {
         try {
           const existingRow = db.prepare("SELECT value FROM system_settings WHERE key = 'payment_config'").get();
           if (existingRow && existingRow.value) {
-            const existingParsed = JSON.parse(existingRow.value);
+            const existingParsed = decryptJsonSetting(existingRow.value, {});
             if (configToSave.stripeApiKey === '••••••••') {
               configToSave.stripeApiKey = existingParsed.stripeApiKey || '';
             }
@@ -331,7 +332,7 @@ export async function PUT(request) {
           if (configToSave.stripeApiKey === '••••••••') configToSave.stripeApiKey = '';
           if (configToSave.squareAccessToken === '••••••••') configToSave.squareAccessToken = '';
         }
-        updateStmt.run('payment_config', JSON.stringify(configToSave));
+        updateStmt.run('payment_config', encryptJsonSetting(configToSave));
       }
       if (data.tunnelConfig) {
         let configToSave = { ...data.tunnelConfig };
@@ -340,7 +341,7 @@ export async function PUT(request) {
         try {
           const existingRow = db.prepare("SELECT value FROM system_settings WHERE key = 'tunnel_config'").get();
           if (existingRow && existingRow.value) {
-            const existingParsed = JSON.parse(existingRow.value);
+            const existingParsed = decryptJsonSetting(existingRow.value, {});
             if (configToSave.customToken === '••••••••') {
               configToSave.customToken = existingParsed.customToken || '';
             }
@@ -355,7 +356,7 @@ export async function PUT(request) {
           if (configToSave.customToken === '••••••••') configToSave.customToken = '';
           if (configToSave.activeToken === '••••••••') configToSave.activeToken = '';
         }
-        updateStmt.run('tunnel_config', JSON.stringify(configToSave));
+        updateStmt.run('tunnel_config', encryptJsonSetting(configToSave));
       }
       if (data.printerConfig) {
         updateStmt.run('printer_config', JSON.stringify(data.printerConfig));

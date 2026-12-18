@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getUser } from '@/lib/auth';
 import { getGlobalDb } from '@/lib/db';
 import { verifyToken } from '@/lib/totp';
+import { decryptSecret } from '@/lib/crypto';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 
@@ -25,7 +26,7 @@ export async function POST(request) {
       return NextResponse.json({ error: '2FA has not been initialized.' }, { status: 400 });
     }
 
-    const isValid = verifyToken(dbUser.twoFactorSecret, code);
+    const isValid = verifyToken(decryptSecret(dbUser.twoFactorSecret), code);
     if (!isValid) {
       return NextResponse.json({ error: 'Invalid verification code. Please try again.' }, { status: 400 });
     }

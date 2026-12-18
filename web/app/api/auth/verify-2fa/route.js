@@ -3,6 +3,7 @@ import { getGlobalDb } from '@/lib/db';
 import { createSession } from '@/lib/auth';
 import { decrypt } from '@/lib/jwt';
 import { verifyToken } from '@/lib/totp';
+import { decryptSecret } from '@/lib/crypto';
 import bcrypt from 'bcryptjs';
 
 export async function POST(request) {
@@ -29,7 +30,7 @@ export async function POST(request) {
     }
 
     // 1. Try TOTP code verification
-    const isTotpValid = verifyToken(user.twoFactorSecret, code);
+    const isTotpValid = verifyToken(decryptSecret(user.twoFactorSecret), code);
     if (isTotpValid) {
       await createSession(userId, tenantId);
       return NextResponse.json({ success: true });

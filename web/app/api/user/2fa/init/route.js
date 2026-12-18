@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getUser } from '@/lib/auth';
 import { getGlobalDb } from '@/lib/db';
 import { generateSecret } from '@/lib/totp';
+import { encryptSecret } from '@/lib/crypto';
 
 export async function POST(request) {
   const user = await getUser();
@@ -13,9 +14,9 @@ export async function POST(request) {
     const db = await getGlobalDb();
     const { secret, otpauthUrl } = generateSecret(user.email, 'InventorySystem');
 
-    // Save the secret temporarily. We do not enable 2FA until they verify their first code.
+    // Save the encrypted secret temporarily. We do not enable 2FA until they verify their first code.
     db.prepare('UPDATE users SET twoFactorSecret = ?, twoFactorEnabled = 0 WHERE id = ?').run(
-      secret, user.id
+      encryptSecret(secret), user.id
     );
 
     return NextResponse.json({

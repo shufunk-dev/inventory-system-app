@@ -1,5 +1,6 @@
 import { getDb, getGlobalDb } from '../../../../../lib/db.js';
 import { getUser } from '../../../../../lib/auth.js';
+import { decryptJsonSetting } from '../../../../../lib/crypto.js';
 import axios from 'axios';
 import { createRequire } from 'module';
 
@@ -52,7 +53,7 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Payment configuration missing' }, { status: 400 });
     }
 
-    const config = JSON.parse(row.value);
+    const config = decryptJsonSetting(row.value, {});
 
     if (tx.provider === 'stripe') {
       // 1. Cancel active reader screen action

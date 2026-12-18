@@ -6,6 +6,7 @@ import JSZip from 'jszip';
 import Database from 'better-sqlite3';
 import { getDataPath, closeLocalConnections, getMasterDb, getStoreDb } from './db.js';
 import { closeAllConnections, getTenantDbPath, getTenantDb } from './dbManager.js';
+import { decryptJsonSetting, encryptJsonSetting } from './crypto.js';
 
 const SQLITE_HEADER = Buffer.from('SQLite format 3\0');
 
@@ -237,7 +238,7 @@ export async function createSettingsBackupZipStream({
   let parsedApiKeys = {};
   try {
     if (settingsMap.has('api_keys')) {
-      parsedApiKeys = JSON.parse(settingsMap.get('api_keys')) || {};
+      parsedApiKeys = decryptJsonSetting(settingsMap.get('api_keys'), {}) || {};
     }
   } catch (e) {}
 
@@ -263,13 +264,13 @@ export async function createSettingsBackupZipStream({
     }
   }
   if (apiKeysChanged || settingsMap.has('api_keys')) {
-    settingsMap.set('api_keys', JSON.stringify(parsedApiKeys));
+    settingsMap.set('api_keys', encryptJsonSetting(parsedApiKeys));
   }
 
   let parsedSmtp = {};
   try {
     if (settingsMap.has('smtp_config')) {
-      parsedSmtp = JSON.parse(settingsMap.get('smtp_config')) || {};
+      parsedSmtp = decryptJsonSetting(settingsMap.get('smtp_config'), {}) || {};
     }
   } catch (e) {}
   const envSmtpFallbacks = {
@@ -287,7 +288,7 @@ export async function createSettingsBackupZipStream({
     }
   }
   if (smtpChanged || settingsMap.has('smtp_config')) {
-    settingsMap.set('smtp_config', JSON.stringify(parsedSmtp));
+    settingsMap.set('smtp_config', encryptJsonSetting(parsedSmtp));
   }
 
   systemSettings = Array.from(settingsMap.entries()).map(([key, value]) => ({ key, value }));

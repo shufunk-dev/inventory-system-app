@@ -1,5 +1,6 @@
 import { getDb, getGlobalDb } from '../../../../../lib/db.js';
 import { getUser } from '../../../../../lib/auth.js';
+import { decryptJsonSetting } from '../../../../../lib/crypto.js';
 import axios from 'axios';
 import { createRequire } from 'module';
 
@@ -65,7 +66,7 @@ export async function GET(request) {
       return NextResponse.json({ error: 'Payment gateway configuration missing' }, { status: 400 });
     }
 
-    const config = JSON.parse(row.value);
+    const config = decryptJsonSetting(row.value, {});
     let currentStatus = 'pending';
     let cardBrand = 'CARD';
     let last4 = '4242';

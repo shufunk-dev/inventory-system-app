@@ -4,6 +4,7 @@ import util from 'util';
 import path from 'path';
 import fs from 'fs';
 import { getGlobalDb } from '../../../../lib/db.js';
+import { decryptJsonSetting, encryptJsonSetting } from '../../../../lib/crypto.js';
 import { getUser } from '../../../../lib/auth.js';
 import axios from 'axios';
 
@@ -32,7 +33,7 @@ export async function GET() {
     const db = await getGlobalDb();
     const existingRow = db.prepare("SELECT value FROM system_settings WHERE key = 'api_keys'").get();
     if (existingRow && existingRow.value) {
-      const keys = JSON.parse(existingRow.value);
+      const keys = decryptJsonSetting(existingRow.value, {});
       if (keys.searxngUrl) {
         searxngUrl = keys.searxngUrl;
       }
@@ -203,12 +204,10 @@ engines:
       const existingRow = db.prepare("SELECT value FROM system_settings WHERE key = 'api_keys'").get();
       let apiKeys = {};
       if (existingRow && existingRow.value) {
-        try {
-          apiKeys = JSON.parse(existingRow.value);
-        } catch (e) {}
+        apiKeys = decryptJsonSetting(existingRow.value, {});
       }
       apiKeys.searxngUrl = 'http://localhost:8080';
-      db.prepare("INSERT INTO system_settings (key, value) VALUES ('api_keys', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(apiKeys));
+      db.prepare("INSERT INTO system_settings (key, value) VALUES ('api_keys', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(encryptJsonSetting(apiKeys));
 
       return NextResponse.json({ success: true, message: 'SearXNG installed and started successfully. Settings updated.' });
     }

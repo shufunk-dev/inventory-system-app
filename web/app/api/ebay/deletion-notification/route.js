@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { getGlobalDb } from '../../../../lib/db.js';
+import { decryptJsonSetting } from '../../../../lib/crypto.js';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
@@ -25,7 +26,7 @@ async function getEbayVerificationToken() {
     const db = await getGlobalDb();
     const row = db.prepare("SELECT value FROM system_settings WHERE key = 'api_keys'").get();
     if (row && row.value) {
-      const apiKeys = JSON.parse(row.value);
+      const apiKeys = decryptJsonSetting(row.value, {});
       if (apiKeys.ebayVerificationToken) {
         return apiKeys.ebayVerificationToken.trim();
       }
@@ -86,7 +87,7 @@ async function getDiscordWebhookUrl() {
     const db = await getGlobalDb();
     const row = db.prepare("SELECT value FROM system_settings WHERE key = 'api_keys'").get();
     if (row && row.value) {
-      const apiKeys = JSON.parse(row.value);
+      const apiKeys = decryptJsonSetting(row.value, {});
       if (apiKeys.discordWebhookUrl) {
         return apiKeys.discordWebhookUrl.trim();
       }
