@@ -1,10 +1,22 @@
 import { SignJWT, jwtVerify } from 'jose';
 import crypto from 'crypto';
 
-const secretKey = process.env.SESSION_SECRET || 'super-secret-key-for-development';
-const key = new TextEncoder().encode(secretKey);
+function getJwtSecret() {
+  const isProdRuntime =
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PHASE !== 'phase-production-build';
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) {
+    if (isProdRuntime) {
+      throw new Error('[jwt] SESSION_SECRET environment variable is required in production.');
+    }
+    return 'super-secret-key-for-development';
+  }
+  return secret;
+}
 
 export async function encrypt(payload) {
+  const key = new TextEncoder().encode(getJwtSecret());
   return await new SignJWT(payload)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
@@ -13,6 +25,7 @@ export async function encrypt(payload) {
 }
 
 export async function encryptTemp(payload) {
+  const key = new TextEncoder().encode(getJwtSecret());
   return await new SignJWT(payload)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
@@ -22,6 +35,7 @@ export async function encryptTemp(payload) {
 
 export async function decrypt(input) {
   try {
+    const key = new TextEncoder().encode(getJwtSecret());
     const { payload } = await jwtVerify(input, key, {
       algorithms: ['HS256'],
     });
@@ -43,7 +57,7 @@ export function decryptSync(token) {
     const [headerB64, payloadB64, signatureB64] = parts;
     
     // Verify signature using Node's native synchronous crypto module
-    const hmac = crypto.createHmac('sha256', secretKey);
+    const hmac = crypto.createHmac('sha256', getJwtSecret());
     hmac.update(`${headerB64}.${payloadB64}`);
     
     // Base64url digest to match JWT standard

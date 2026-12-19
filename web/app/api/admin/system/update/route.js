@@ -1,6 +1,15 @@
 import { NextResponse } from 'next/server';
+import { getUser } from '@/lib/auth';
 
 export async function GET() {
+  const user = await getUser();
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (!user.isAdmin && user.isRoot !== 1) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
   try {
     const res = await fetch('http://127.0.0.1:3001/status', { cache: 'no-store' });
     if (!res.ok) throw new Error('Electron IPC server returned error');
@@ -13,6 +22,14 @@ export async function GET() {
 }
 
 export async function POST(req) {
+  const user = await getUser();
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (!user.isAdmin && user.isRoot !== 1) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
   try {
     const { action } = await req.json();
     

@@ -3,11 +3,23 @@ import crypto from 'crypto';
 const PREFIX = 'enc:v1:';
 
 function getEncryptionKey() {
+  const isProdRuntime =
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PHASE !== 'phase-production-build';
   const secret =
     process.env.DB_ENCRYPTION_KEY ||
     process.env.SESSION_SECRET ||
-    process.env.LICENSE_SALT ||
-    'local-inventory-fallback-secret-key';
+    process.env.LICENSE_SALT;
+
+  if (!secret) {
+    if (isProdRuntime) {
+      throw new Error(
+        '[crypto] DB_ENCRYPTION_KEY (or SESSION_SECRET / LICENSE_SALT) environment variable is required in production.'
+      );
+    }
+    return crypto.createHash('sha256').update('local-inventory-fallback-secret-key').digest();
+  }
+
   return crypto.createHash('sha256').update(secret).digest();
 }
 

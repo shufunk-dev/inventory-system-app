@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
+import { getUser } from '@/lib/auth';
 import { fetchItemDetails } from '@/lib/worker';
 
 export async function POST(request, { params }) {
   try {
+    const user = await getUser();
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { id } = await params;
     
     // Attempt to read body, but don't fail if empty

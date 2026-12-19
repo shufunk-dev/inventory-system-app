@@ -1,10 +1,16 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
+import { getUser } from '@/lib/auth';
 import fs from 'fs/promises';
 import path from 'path';
 
 export async function DELETE(request) {
   try {
+    const user = await getUser();
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { ids } = await request.json();
     
     if (!Array.isArray(ids) || ids.length === 0) {
