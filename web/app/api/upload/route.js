@@ -149,7 +149,8 @@ export async function POST(request) {
 
         const fileBuffer = await zipObj.async('nodebuffer');
         const id = crypto.randomUUID();
-        const finalFilename = `${id}_${filename}`;
+        const safeDiskName = filename.replace(/[#?%&+]/g, '_');
+        const finalFilename = `${id}_${safeDiskName}`;
         await fs.writeFile(path.join(uploadsDir, finalFilename), fileBuffer);
         const imagePath = `/api/file/${finalFilename}`;
 
@@ -200,7 +201,8 @@ export async function POST(request) {
         const files = loadedZip.file(new RegExp(cleanName.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&') + '$', 'i'));
         if (files && files.length > 0) {
           const fileBuffer = await files[0].async('nodebuffer');
-          const finalFilename = `${id}_${cleanName}`;
+          const safeDiskName = cleanName.replace(/[#?%&+]/g, '_');
+          const finalFilename = `${id}_${safeDiskName}`;
           await fs.writeFile(path.join(uploadsDir, finalFilename), fileBuffer);
           return `/api/file/${finalFilename}`;
         }
