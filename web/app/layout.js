@@ -226,7 +226,7 @@ export default async function RootLayout({ children }) {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-4">
             <span>© 2026 Shufelt Designs. All rights reserved.</span>
             <div className="flex gap-4">
-              <a href="https://its.shufunk.net/terms/" target="_blank" rel="noopener noreferrer" className="hover:text-gray-300 transition-colors">Terms of Service</a>
+              <a href="https://its.shufunk.net/termsfeed/terms-and-conditions/" target="_blank" rel="noopener noreferrer" className="hover:text-gray-300 transition-colors">Terms of Service</a>
               <Link href="/privacy" className="hover:text-gray-300 transition-colors">Privacy Policy</Link>
             </div>
           </div>
